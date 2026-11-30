@@ -1,12 +1,23 @@
+import { useRef, useEffect } from 'react'
 import type { MeasurementData, RateTestEntry } from '@/types'
 import { Field, FormGrid } from '@/components/UI'
 import { uid } from '@/utils/factories'
 
 const MAX_RATE_TESTS = 8
 
+function flashElement(el: HTMLElement) {
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  const orig = el.style.outline
+  el.style.outline = '2px solid var(--danger, #c0392b)'
+  el.style.outlineOffset = '2px'
+  setTimeout(() => { el.style.outline = orig; el.style.outlineOffset = '' }, 2000)
+}
+
 interface Props {
   data: MeasurementData
   onChange: (patch: Partial<MeasurementData>) => void
+  focusFieldKey: string | null
+  onFocusConsumed: () => void
 }
 
 function RateTestRow({
@@ -41,14 +52,7 @@ function RateTestRow({
         <button
           type="button"
           onClick={onRemove}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'var(--danger)',
-            fontSize: '.8rem',
-            cursor: 'pointer',
-            padding: '2px 6px',
-          }}
+          style={{ background: 'none', border: 'none', color: 'var(--danger)', fontSize: '.8rem', cursor: 'pointer', padding: '2px 6px' }}
         >
           Remove
         </button>
@@ -58,31 +62,24 @@ function RateTestRow({
         <Field label="Charge Voltage Cut-off" unit="V">
           <input type="number" step="any" value={entry.chargeVoltageCutoff} onChange={set('chargeVoltageCutoff')} placeholder="e.g. 4.2" />
         </Field>
-
         <Field label="Discharge Voltage Cut-off" unit="V">
           <input type="number" step="any" value={entry.dischargeVoltageCutoff} onChange={set('dischargeVoltageCutoff')} placeholder="e.g. 2.5" />
         </Field>
-
         <Field label="Charging Current Density" unit="mA/cm²">
           <input type="number" min={0} step="any" value={entry.chargingCurrentDensity} onChange={set('chargingCurrentDensity')} placeholder="e.g. 0.1" />
         </Field>
-
         <Field label="Discharging Current Density" unit="mA/cm²">
           <input type="number" min={0} step="any" value={entry.dischargingCurrentDensity} onChange={set('dischargingCurrentDensity')} placeholder="e.g. 0.5" />
         </Field>
-
         <Field label="No. Cycles at Discharging Current Density">
           <input type="number" min={0} value={entry.numCyclesAtDischargingCurrentDensity} onChange={set('numCyclesAtDischargingCurrentDensity')} placeholder="e.g. 10" />
         </Field>
-
         <Field label="Discharge Capacity" unit="mAh/cm²">
           <input type="number" min={0} step="any" value={entry.dischargeCapacity} onChange={set('dischargeCapacity')} placeholder="e.g. 1.0" />
         </Field>
-
         <Field label="Capacity Retention" unit="%" style={{ gridColumn: 'span 2' }}>
           <input type="number" min={0} max={100} step="any" value={entry.capacityRetentionPct} onChange={set('capacityRetentionPct')} placeholder="e.g. 95" />
         </Field>
-
         <Field label="Comments" optional style={{ gridColumn: 'span 2' }}>
           <textarea
             value={entry.comments}
@@ -96,21 +93,36 @@ function RateTestRow({
   )
 }
 
-export function RateTests({ data, onChange }: Props) {
+export function RateTests({ data, onChange, focusFieldKey, onFocusConsumed }: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!focusFieldKey) return
+    const field = focusFieldKey.split('.')[1]
+    if (field !== 'rateTests' && !focusFieldKey.startsWith('rateTest.')) return
+    const t = setTimeout(() => {
+      const el = containerRef.current
+      if (el) { flashElement(el); onFocusConsumed() }
+    }, 200)
+    return () => clearTimeout(t)
+  }, [focusFieldKey])
+
   const tests = data.rateTests
 
   const addTest = () => {
     if (tests.length >= MAX_RATE_TESTS) return
-    onChange({ rateTests: [...tests, {
-        id: uid(), chargeVoltageCutoff: '', dischargeVoltageCutoff: '', chargingCurrentDensity: '', dischargingCurrentDensity: '', numCyclesAtDischargingCurrentDensity: '', dischargeCapacity: '', capacityRetentionPct: '',
-        comments: ''
-    }] })
+    onChange({
+      rateTests: [...tests, {
+        id: uid(), chargeVoltageCutoff: '', dischargeVoltageCutoff: '',
+        chargingCurrentDensity: '', dischargingCurrentDensity: '',
+        numCyclesAtDischargingCurrentDensity: '', dischargeCapacity: '',
+        capacityRetentionPct: '', comments: '',
+      }],
+    })
   }
 
   const updateTest = (id: string, patch: Partial<RateTestEntry>) => {
-    onChange({
-      rateTests: tests.map((t) => t.id === id ? { ...t, ...patch } : t),
-    })
+    onChange({ rateTests: tests.map((t) => t.id === id ? { ...t, ...patch } : t) })
   }
 
   const removeTest = (id: string) => {
@@ -118,7 +130,7 @@ export function RateTests({ data, onChange }: Props) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {tests.length === 0 && (
         <p style={{ fontSize: '.85rem', color: 'var(--text-3)', textAlign: 'center', padding: '1rem 0' }}>
           No rate tests yet. Add up to {MAX_RATE_TESTS}.

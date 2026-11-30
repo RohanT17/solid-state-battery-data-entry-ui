@@ -200,13 +200,26 @@ export interface Battery {
 
 export type BatterySection = 'anode' | 'cathode' | 'separator' | 'assembly' | 'measurement'
 
+// ── Focus target (from CSV validation "Go to field") ──────────────────────────
+
+export interface FocusTarget {
+  fieldKey: string        // dot-path e.g. 'anode.amFamily'
+  batteryId: string | null
+  paperId: string
+}
+
 // ── App state ─────────────────────────────────────────────────────────────────
 
 export type AppScreen = 'papers' | 'batteries' | 'csv'
+
+import type { ValidationIssue } from '@/utils/validation'
 
 export interface AppState {
   screen: AppScreen
   papers: Paper[]
   batteries: Battery[]
   activePaperId: string | null
+  validationIssues: ValidationIssue[]
+  lastValidated: string | null
+  focusTarget: FocusTarget | null
 }

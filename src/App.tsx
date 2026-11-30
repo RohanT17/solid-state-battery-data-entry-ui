@@ -3,13 +3,15 @@ import { PaperCard } from '@/components/Paper/PaperCard'
 import { BatteryCard } from '@/components/Battery/BatteryCard'
 import { CsvPreview } from '@/components/CSV/CsvPreview'
 import { Button } from '@/components/UI'
-import type { AppScreen, BatterySection } from '@/types'
+import type { AppScreen, BatterySection, FocusTarget, Paper } from '@/types'
+import { getDefaultForField } from '@/utils/defaults'
+import type { ValidationIssue } from '@/utils/validation'
 import './styles/app.css'
 
 const SCREENS: { key: AppScreen; label: string }[] = [
   { key: 'papers',    label: '1 · Papers' },
   { key: 'batteries', label: '2 · Batteries' },
-  { key: 'csv',       label: '3 · CSV preview' },
+  { key: 'csv',       label: '3 · CSV Preview' },
 ]
 
 export default function App() {
@@ -24,10 +26,16 @@ export default function App() {
     updateBattery,
     removeBattery,
     dupeBattery,
-    resetAll,
+    updateBatteryField,
+    runValidation,
+    resolveIssue,
+    confirmIssueEmpty,
+    setFocusTarget,
+    clearFocusTarget,
+    clearAll,
   } = useAppState()
 
-  const { screen, papers, batteries, activePaperId } = state
+  const { screen, papers, batteries, activePaperId, validationIssues, lastValidated, focusTarget } = state
 
   const activePaperBatteries = batteries.filter((b) => b.paperId === activePaperId)
 
@@ -36,14 +44,48 @@ export default function App() {
     setScreen('batteries')
   }
 
+  const goToField = (issue: ValidationIssue) => {
+    const target: FocusTarget = {
+      fieldKey: issue.fieldKey,
+      batteryId: issue.batteryId || null,
+      paperId: issue.paperId,
+    }
+    setFocusTarget(target)
+
+    if (issue.batteryIndex === -1) {
+      const paper = papers.find((p) => p.id === issue.paperId)
+      if (paper) {
+        setActivePaper(paper.id)
+        setScreen('papers')
+      }
+    } else {
+      const battery = batteries.find((b) => b.id === issue.batteryId)
+      if (battery) {
+        setActivePaper(battery.paperId)
+        setScreen('batteries')
+      }
+    }
+  }
+
+  const applyDefault = (issue: ValidationIssue) => {
+    const battery = batteries.find((b) => b.id === issue.batteryId)
+    const paper   = papers.find((p) => p.id === issue.paperId)
+    if (!battery || !paper) return
+    const defaultVal = getDefaultForField(issue.fieldKey, battery, paper)
+    if (!defaultVal) return
+    if (issue.batteryId) {
+      updateBatteryField(issue.batteryId, issue.fieldKey, defaultVal)
+    } else {
+      const key = issue.fieldKey.replace('paper.', '')
+      updatePaper(issue.paperId, { [key]: defaultVal } as Partial<Paper>)
+    }
+    resolveIssue(issue.id, defaultVal)
+  }
+
   return (
     <div className="app-shell">
-      {/* ── Top bar ── */}
       <header className="app-header">
-        <span className="app-title">
-          Solid State Battery Data Entry
-        </span>
-
+        <span className="app-title">Solid State Battery Data Entry</span>
         <nav className="screen-nav">
           {SCREENS.map((s) => (
             <button
@@ -61,43 +103,28 @@ export default function App() {
             </button>
           ))}
         </nav>
-
         <div className="header-spacer" />
         <span className="app-count">
           {papers.length} {papers.length === 1 ? 'paper' : 'papers'} · {batteries.length} {batteries.length === 1 ? 'battery' : 'batteries'}
         </span>
       </header>
 
-      {/* ── Main content ── */}
       <main className="app-main">
 
-        {/* ── Papers screen ── */}
         {screen === 'papers' && (
           <section>
             <div className="screen-heading">
               <div>
                 <h1>Papers</h1>
-                <p className="screen-description">
-                  Each paper groups one or more batteries. Paper metadata repeats on every CSV row.
-                </p>
+                <p className="screen-description">Each paper groups one or more batteries. Paper metadata repeats on every CSV row.</p>
               </div>
               <div style={{ display: 'flex', gap: '.5rem' }}>
                 {(papers.length > 0 || batteries.length > 0) && (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => {
-                      if (window.confirm('Clear all saved papers and batteries? This cannot be undone.')) {
-                        resetAll()
-                      }
-                    }}
-                  >
+                  <Button variant="danger" size="sm" onClick={() => { if (window.confirm('Clear all saved papers and batteries? This cannot be undone.')) clearAll() }}>
                     Clear saved data
                   </Button>
                 )}
-                <Button variant="primary" onClick={addPaper}>
-                  + Add paper
-                </Button>
+                <Button variant="primary" onClick={addPaper}>+ Add paper</Button>
               </div>
             </div>
 
@@ -117,24 +144,20 @@ export default function App() {
                   onChange={(patch) => updatePaper(p.id, patch)}
                   onRemove={() => removePaper(p.id)}
                   onGoToBatteries={() => goToBatteries(p.id)}
+                  focusTarget={focusTarget?.paperId === p.id && focusTarget.batteryId === null ? focusTarget : null}
+                  onFocusConsumed={clearFocusTarget}
                 />
               ))}
             </div>
 
             {papers.length > 0 && (
               <div className="add-item-container">
-                <button
-                  onClick={addPaper}
-                  className="add-item-button"
-                >
-                  + Add another paper
-                </button>
+                <button onClick={addPaper} className="add-item-button">+ Add another paper</button>
               </div>
             )}
           </section>
         )}
 
-        {/* ── Batteries screen ── */}
         {screen === 'batteries' && (
           <section>
             <div className="screen-heading screen-heading--top">
@@ -142,47 +165,27 @@ export default function App() {
                 <h1>
                   Batteries
                   {activePaperId && papers.find((p) => p.id === activePaperId) && (
-                    <span className="paper-label">
-                      — {papers.find((p) => p.id === activePaperId)?.journal || 'Untitled paper'}
-                    </span>
+                    <span className="paper-label">— {papers.find((p) => p.id === activePaperId)?.journal || 'Untitled paper'}</span>
                   )}
                 </h1>
-                <p className="screen-description">
-                  Each battery entry becomes one row in the CSV.
-                </p>
+                <p className="screen-description">Each battery entry becomes one row in the CSV.</p>
               </div>
               <div className="battery-actions">
                 {papers.length > 1 && (
-                  <select
-                    value={activePaperId ?? ''}
-                    onChange={(e) => setActivePaper(e.target.value)}
-                  >
+                  <select value={activePaperId ?? ''} onChange={(e) => setActivePaper(e.target.value)}>
                     {papers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.journal || 'Untitled'} {p.publicationDate?.slice(0, 4)}
-                      </option>
+                      <option key={p.id} value={p.id}>{p.journal || 'Untitled'} {p.publicationDate?.slice(0, 4)}</option>
                     ))}
                   </select>
                 )}
                 {(papers.length > 0 || batteries.length > 0) && (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => {
-                      if (window.confirm('Clear all saved papers and batteries? This cannot be undone.')) {
-                        resetAll()
-                      }
-                    }}
-                  >
+                  <Button variant="danger" size="sm" onClick={() => { if (window.confirm('Clear all saved papers and batteries? This cannot be undone.')) clearAll() }}>
                     Clear saved data
                   </Button>
                 )}
                 <Button
                   variant="primary"
-                  onClick={() => {
-                    if (!activePaperId && papers.length > 0) setActivePaper(papers[0].id)
-                    addBattery(activePaperId ?? papers[0]?.id ?? '')
-                  }}
+                  onClick={() => { if (!activePaperId && papers.length > 0) setActivePaper(papers[0].id); addBattery(activePaperId ?? papers[0]?.id ?? '') }}
                   disabled={papers.length === 0}
                 >
                   + Add battery
@@ -193,11 +196,7 @@ export default function App() {
             {papers.length === 0 && (
               <div className="no-paper-state">
                 Add a paper first before entering batteries.{' '}
-                <button
-                  onClick={() => setScreen('papers')}
-                >
-                  Go to Papers →
-                </button>
+                <button onClick={() => setScreen('papers')}>Go to Papers →</button>
               </div>
             )}
 
@@ -211,36 +210,40 @@ export default function App() {
                   onRemove={() => removeBattery(b.id)}
                   onDuplicate={() => dupeBattery(b.id)}
                   onDone={() => {}}
+                  focusTarget={focusTarget?.batteryId === b.id ? focusTarget : null}
+                  onFocusConsumed={clearFocusTarget}
                 />
               ))}
             </div>
 
             {activePaperBatteries.length > 0 && (
               <div className="battery-footer">
-                <button
-                  onClick={() => addBattery(activePaperId ?? papers[0]?.id ?? '')}
-                  className="add-item-button"
-                >
-                  + Add another battery
-                </button>
-                <Button variant="primary" onClick={() => setScreen('csv')}>
-                  Preview CSV →
-                </Button>
+                <button onClick={() => addBattery(activePaperId ?? papers[0]?.id ?? '')} className="add-item-button">+ Add another battery</button>
+                <Button variant="primary" onClick={() => setScreen('csv')}>Preview CSV →</Button>
               </div>
             )}
           </section>
         )}
 
-        {/* ── CSV preview screen ── */}
         {screen === 'csv' && (
           <section>
             <div className="csv-heading">
-              <h1>CSV preview</h1>
-              <p className="screen-description">
-                Review before downloading. Each battery is one row; paper metadata repeats.
-              </p>
+              <h1>CSV Preview</h1>
+              <p className="screen-description">Review before downloading. Each battery is one row; paper metadata repeats.</p>
             </div>
-            <CsvPreview papers={papers} batteries={batteries} />
+            <CsvPreview
+              papers={papers}
+              batteries={batteries}
+              issues={validationIssues}
+              lastValidated={lastValidated}
+              onValidate={runValidation}
+              onResolveIssue={resolveIssue}
+              onConfirmEmpty={confirmIssueEmpty}
+              onApplyDefault={applyDefault}
+              onGoToField={goToField}
+              onClearAll={clearAll}
+              onDownload={() => {}}
+            />
           </section>
         )}
       </main>

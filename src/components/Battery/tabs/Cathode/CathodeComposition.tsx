@@ -1,3 +1,4 @@
+import { useRef, useEffect } from 'react'
 import type { CathodeData } from '@/types'
 import { Field } from '@/components/UI'
 
@@ -89,61 +90,25 @@ const IONIC_SALT_MATERIALS: Record<string, string[]> = {
 
 const ADDITIVE_FAMILIES = ['Carbon Nitride', 'Li3BO3', 'Sulfide', 'Carbon Black', 'Carbon (other)', 'Metal Alloy', 'Other', 'None']
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
 const sectionHeader = (title: string) => (
   <p style={{
-    fontSize: '.78rem',
-    fontWeight: 700,
-    textTransform: 'uppercase',
-    letterSpacing: '.06em',
-    color: 'var(--text-3)',
-    paddingBottom: '6px',
-    borderBottom: '1px solid var(--border)',
-    marginBottom: '2px',
+    fontSize: '.78rem', fontWeight: 700, textTransform: 'uppercase',
+    letterSpacing: '.06em', color: 'var(--text-3)',
+    paddingBottom: '6px', borderBottom: '1px solid var(--border)', marginBottom: '2px',
   }}>
     {title}
   </p>
 )
 
-const wtPctInput = (value: string, onChange: (v: string) => void) => (
-  <Field label="Weight" unit="%">
-    <input
-      type="number"
-      min={0}
-      max={100}
-      step="any"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder="e.g. 80"
-    />
-  </Field>
-)
-
-function DependentSelect({
-  label,
-  value,
-  options,
-  disabled,
-  disabledHint,
-  onChange,
-}: {
-  label: string
-  value: string
-  options: string[]
-  disabled: boolean
-  disabledHint: string
-  onChange: (v: string) => void
+function DependentSelect({ label, value, options, disabled, disabledHint, onChange }: {
+  label: string; value: string; options: string[]
+  disabled: boolean; disabledHint: string; onChange: (v: string) => void
 }) {
   return (
     <Field label={label}>
-      <select
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}
         style={disabled ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
-        title={disabled ? disabledHint : undefined}
-      >
+        title={disabled ? disabledHint : undefined}>
         <option value="">{disabled ? disabledHint : `Select ${label.toLowerCase()}`}</option>
         {options.map((o) => <option key={o}>{o}</option>)}
       </select>
@@ -151,80 +116,79 @@ function DependentSelect({
   )
 }
 
-// ── Main component ────────────────────────────────────────────────────────────
+function flashElement(el: HTMLElement) {
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  const orig = el.style.outline
+  el.style.outline = '2px solid var(--danger, #c0392b)'
+  el.style.outlineOffset = '2px'
+  setTimeout(() => { el.style.outline = orig; el.style.outlineOffset = '' }, 2000)
+}
 
 interface Props {
   data: CathodeData
   onChange: (patch: Partial<CathodeData>) => void
+  focusFieldKey: string | null
+  onFocusConsumed: () => void
 }
 
-export function CathodeComposition({ data, onChange }: Props) {
-  const amCompositionIsInvalid =
-    data.amCompositionPct !== '' &&
-    (!Number.isFinite(Number(data.amCompositionPct)) ||
-      Number(data.amCompositionPct) < 0 ||
-      Number(data.amCompositionPct) > 100)
+export function CathodeComposition({ data, onChange, focusFieldKey, onFocusConsumed }: Props) {
+  const refs = useRef<Record<string, HTMLElement | null>>({})
+  const setRef = (key: string) => (el: HTMLElement | null) => { refs.current[key] = el }
+
+  useEffect(() => {
+    if (!focusFieldKey) return
+    const field = focusFieldKey.split('.')[1]
+    if (!field) return
+    const t = setTimeout(() => {
+      const el = refs.current[field]
+      if (el) { flashElement(el); onFocusConsumed() }
+    }, 200)
+    return () => clearTimeout(t)
+  }, [focusFieldKey])
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
       {/* ── Active Material ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div ref={setRef('amFamily')} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {sectionHeader('Cathode Active Material')}
 
         <Field label="Family">
-          <select
-            value={data.amFamily}
-            onChange={(e) => onChange({ amFamily: e.target.value, amType: '', amMaterial: '' })}
-          >
+          <select value={data.amFamily} onChange={(e) => onChange({ amFamily: e.target.value, amType: '', amMaterial: '' })}>
             <option value="">Select a family</option>
             {AM_FAMILIES.map((f) => <option key={f}>{f}</option>)}
           </select>
         </Field>
 
-        <DependentSelect
-          label="Type"
-          value={data.amType}
-          options={AM_TYPES_BY_FAMILY[data.amFamily] ?? []}
-          disabled={!data.amFamily}
-          disabledHint="Select a family first"
-          onChange={(v) => onChange({ amType: v, amMaterial: '' })}
-        />
+        <div ref={setRef('amType')}>
+          <DependentSelect
+            label="Type" value={data.amType}
+            options={AM_TYPES_BY_FAMILY[data.amFamily] ?? []}
+            disabled={!data.amFamily} disabledHint="Select a family first"
+            onChange={(v) => onChange({ amType: v, amMaterial: '' })}
+          />
+        </div>
 
-        <DependentSelect
-          label="Material"
-          value={data.amMaterial}
-          options={AM_MATERIALS_BY_FAMILY_AND_TYPE[data.amFamily]?.[data.amType] ?? []}
-          disabled={!data.amType}
-          disabledHint="Select a type first"
-          onChange={(v) => onChange({ amMaterial: v })}
-        />
+        <div ref={setRef('amMaterial')}>
+          <DependentSelect
+            label="Material" value={data.amMaterial}
+            options={AM_MATERIALS_BY_FAMILY_AND_TYPE[data.amFamily]?.[data.amType] ?? []}
+            disabled={!data.amType} disabledHint="Select a type first"
+            onChange={(v) => onChange({ amMaterial: v })}
+          />
+        </div>
 
         <Field label="CAM composition" unit="%">
-          <input
-            type="number"
-            min={0}
-            max={100}
-            step="any"
-            value={data.amCompositionPct}
-            aria-invalid={amCompositionIsInvalid}
-            onChange={(e) => onChange({ amCompositionPct: e.target.value })}
-            style={amCompositionIsInvalid
-              ? { color: 'var(--danger, #d33)', borderColor: 'var(--danger, #d33)' }
-              : undefined}
-          />
+          <input ref={setRef('amCompositionPct')} type="number" min={0} max={100} step="any" value={data.amCompositionPct}
+            onChange={(e) => onChange({ amCompositionPct: e.target.value })} />
         </Field>
       </div>
 
       {/* ── Coating ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {sectionHeader('CAM Chemical Coating')}
-
         <Field label="Coating">
-          <select
-            value={data.coating}
-            onChange={(e) => onChange({ coating: e.target.value })}
-          >
+          <select ref={setRef('coating')} value={data.coating} onChange={(e) => onChange({ coating: e.target.value })}>
             <option value="">Select a coating</option>
             {COATINGS.map((c) => <option key={c}>{c}</option>)}
           </select>
@@ -232,7 +196,7 @@ export function CathodeComposition({ data, onChange }: Props) {
       </div>
 
       {/* ── Electrolyte ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div ref={setRef('electrolyteFamily')} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {sectionHeader('Electrolyte')}
 
         <Field label="Family">
@@ -251,122 +215,116 @@ export function CathodeComposition({ data, onChange }: Props) {
           </select>
         </Field>
 
-        <DependentSelect
-          label="Inorganic subcategory"
-          value={data.electrolyteInorganicSubcategory}
-          options={ELECTROLYTE_INORGANIC_SUBCATEGORIES[data.electrolyteFamily] ?? []}
-          disabled={!data.electrolyteFamily}
-          disabledHint="Select a family first"
-          onChange={(v) => onChange({ electrolyteInorganicSubcategory: v, electrolyteInorganicMaterial: '' })}
-        />
+        <div ref={setRef('electrolyteInorganicSubcategory')}>
+          <DependentSelect
+            label="Inorganic subcategory" value={data.electrolyteInorganicSubcategory}
+            options={ELECTROLYTE_INORGANIC_SUBCATEGORIES[data.electrolyteFamily] ?? []}
+            disabled={!data.electrolyteFamily} disabledHint="Select a family first"
+            onChange={(v) => onChange({ electrolyteInorganicSubcategory: v, electrolyteInorganicMaterial: '' })}
+          />
+        </div>
 
-        <DependentSelect
-          label="Inorganic material"
-          value={data.electrolyteInorganicMaterial}
-          options={ELECTROLYTE_INORGANIC_MATERIALS[data.electrolyteFamily]?.[data.electrolyteInorganicSubcategory] ?? []}
-          disabled={!data.electrolyteInorganicSubcategory}
-          disabledHint="Select an inorganic subcategory first"
-          onChange={(v) => onChange({ electrolyteInorganicMaterial: v })}
-        />
+        <div ref={setRef('electrolyteInorganicMaterial')}>
+          <DependentSelect
+            label="Inorganic material" value={data.electrolyteInorganicMaterial}
+            options={ELECTROLYTE_INORGANIC_MATERIALS[data.electrolyteFamily]?.[data.electrolyteInorganicSubcategory] ?? []}
+            disabled={!data.electrolyteInorganicSubcategory} disabledHint="Select an inorganic subcategory first"
+            onChange={(v) => onChange({ electrolyteInorganicMaterial: v })}
+          />
+        </div>
 
-        {wtPctInput(data.electrolyteInorganicWtPct, (v) => onChange({ electrolyteInorganicWtPct: v }))}
+        <Field label="Weight" unit="%">
+          <input ref={setRef('electrolyteInorganicWtPct')} type="number" min={0} max={100} step="any" value={data.electrolyteInorganicWtPct}
+            onChange={(e) => onChange({ electrolyteInorganicWtPct: e.target.value })} placeholder="e.g. 80" />
+        </Field>
 
-        <DependentSelect
-          label="Organic subcategory"
-          value={data.electrolyteOrganicSubcategory}
-          options={ELECTROLYTE_ORGANIC_SUBCATEGORIES[data.electrolyteFamily] ?? []}
-          disabled={!data.electrolyteFamily}
-          disabledHint="Select a family first"
-          onChange={(v) => onChange({ electrolyteOrganicSubcategory: v, electrolyteOrganicMaterial: '' })}
-        />
+        <div ref={setRef('electrolyteOrganicSubcategory')}>
+          <DependentSelect
+            label="Organic subcategory" value={data.electrolyteOrganicSubcategory}
+            options={ELECTROLYTE_ORGANIC_SUBCATEGORIES[data.electrolyteFamily] ?? []}
+            disabled={!data.electrolyteFamily} disabledHint="Select a family first"
+            onChange={(v) => onChange({ electrolyteOrganicSubcategory: v, electrolyteOrganicMaterial: '' })}
+          />
+        </div>
 
-        <DependentSelect
-          label="Organic material"
-          value={data.electrolyteOrganicMaterial}
-          options={ELECTROLYTE_ORGANIC_MATERIALS[data.electrolyteFamily]?.[data.electrolyteInorganicSubcategory] ?? []}
-          disabled={!data.electrolyteOrganicSubcategory}
-          disabledHint="Select an organic subcategory first"
-          onChange={(v) => onChange({ electrolyteOrganicMaterial: v })}
-        />
+        <div ref={setRef('electrolyteOrganicMaterial')}>
+          <DependentSelect
+            label="Organic material" value={data.electrolyteOrganicMaterial}
+            options={ELECTROLYTE_ORGANIC_MATERIALS[data.electrolyteFamily]?.[data.electrolyteOrganicSubcategory] ?? []}
+            disabled={!data.electrolyteOrganicSubcategory} disabledHint="Select an organic subcategory first"
+            onChange={(v) => onChange({ electrolyteOrganicMaterial: v })}
+          />
+        </div>
 
-        {wtPctInput(data.electrolyteOrganicWtPct, (v) => onChange({ electrolyteOrganicWtPct: v }))}
+        <Field label="Weight" unit="%">
+          <input ref={setRef('electrolyteOrganicWtPct')} type="number" min={0} max={100} step="any" value={data.electrolyteOrganicWtPct}
+            onChange={(e) => onChange({ electrolyteOrganicWtPct: e.target.value })} placeholder="e.g. 80" />
+        </Field>
       </div>
 
       {/* ── Binder ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {sectionHeader('Binder')}
-
         <Field label="Binder">
-          <select
-            value={data.binder}
-            onChange={(e) => onChange({ binder: e.target.value })}
-          >
+          <select ref={setRef('binder')} value={data.binder} onChange={(e) => onChange({ binder: e.target.value })}>
             <option value="">Select a binder</option>
             {BINDERS.map((b) => <option key={b}>{b}</option>)}
           </select>
         </Field>
-
-        {wtPctInput(data.binderWtPct, (v) => onChange({ binderWtPct: v }))}
+        <Field label="Weight" unit="%">
+          <input ref={setRef('binderWtPct')} type="number" min={0} max={100} step="any" value={data.binderWtPct}
+            onChange={(e) => onChange({ binderWtPct: e.target.value })} placeholder="e.g. 80" />
+        </Field>
       </div>
 
       {/* ── Ionic Salt ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div ref={setRef('ionicSaltFamily')} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {sectionHeader('Ionic Salt')}
-
         <Field label="Family">
-          <select
-            value={data.ionicSaltFamily}
-            onChange={(e) => onChange({ ionicSaltFamily: e.target.value, ionicSaltMaterial: '' })}
-          >
+          <select value={data.ionicSaltFamily} onChange={(e) => onChange({ ionicSaltFamily: e.target.value, ionicSaltMaterial: '' })}>
             <option value="">Select a family</option>
             {IONIC_SALT_FAMILIES.map((f) => <option key={f}>{f}</option>)}
           </select>
         </Field>
-
-        <DependentSelect
-          label="Material"
-          value={data.ionicSaltMaterial}
-          options={IONIC_SALT_MATERIALS[data.ionicSaltFamily] ?? []}
-          disabled={!data.ionicSaltFamily}
-          disabledHint="Select a family first"
-          onChange={(v) => onChange({ ionicSaltMaterial: v })}
-        />
-
-        {wtPctInput(data.ionicSaltWtPct, (v) => onChange({ ionicSaltWtPct: v }))}
+        <div ref={setRef('ionicSaltMaterial')}>
+          <DependentSelect
+            label="Material" value={data.ionicSaltMaterial}
+            options={IONIC_SALT_MATERIALS[data.ionicSaltFamily] ?? []}
+            disabled={!data.ionicSaltFamily} disabledHint="Select a family first"
+            onChange={(v) => onChange({ ionicSaltMaterial: v })}
+          />
+        </div>
+        <Field label="Weight" unit="%">
+          <input ref={setRef('ionicSaltWtPct')} type="number" min={0} max={100} step="any" value={data.ionicSaltWtPct}
+            onChange={(e) => onChange({ ionicSaltWtPct: e.target.value })} placeholder="e.g. 80" />
+        </Field>
       </div>
 
       {/* ── Additive ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {sectionHeader('Additive')}
-
         <Field label="Family">
-          <select
-            value={data.additiveFamily}
-            onChange={(e) => onChange({ additiveFamily: e.target.value })}
-          >
+          <select ref={setRef('additiveFamily')} value={data.additiveFamily} onChange={(e) => onChange({ additiveFamily: e.target.value })}>
             <option value="">Select a family</option>
             {ADDITIVE_FAMILIES.map((f) => <option key={f}>{f}</option>)}
           </select>
         </Field>
-
         <Field label="Material">
-          <input
-            type="text"
-            value={data.additiveMaterial}
+          <input ref={setRef('additiveMaterial')} type="text" value={data.additiveMaterial}
             onChange={(e) => onChange({ additiveMaterial: e.target.value })}
-            placeholder="e.g. additive name or formula"
-          />
+            placeholder="e.g. additive name or formula" />
         </Field>
-
-        {wtPctInput(data.additiveWtPct, (v) => onChange({ additiveWtPct: v }))}
+        <Field label="Weight" unit="%">
+          <input ref={setRef('additiveWtPct')} type="number" min={0} max={100} step="any" value={data.additiveWtPct}
+            onChange={(e) => onChange({ additiveWtPct: e.target.value })} placeholder="e.g. 80" />
+        </Field>
       </div>
 
       {/* ── Comments ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {sectionHeader('Comments')}
-
         <Field label="Comments" optional>
-          <textarea
+          <textarea ref={setRef('compositionComments')}
             value={data.compositionComments}
             onChange={(e) => onChange({ compositionComments: e.target.value })}
             placeholder="Any notes about this cathode composition…"

@@ -90,16 +90,16 @@ export function Field({ label, unit, optional, children, style }: FieldProps) {
           fontWeight: 500,
           color: 'var(--text-2)',
           display: 'flex',
-          gap: '5px',
+          gap: '4px',
           alignItems: 'baseline',
         }}
       >
         {label}
-        {unit && <span style={{ color: 'var(--text-3)', fontWeight: 400 }}>{unit}</span>}
-        {optional && (
-          <span style={{ color: 'var(--text-3)', fontWeight: 400, fontSize: '.72rem' }}>
-            optional
-          </span>
+        {unit && (
+          <span style={{ color: 'var(--text-3)', fontWeight: 400 }}>{unit}</span>
+        )}
+        {!optional && (
+          <span style={{ color: 'var(--danger, #c0392b)', fontWeight: 700 }}>*</span>
         )}
       </label>
       {children}
@@ -313,11 +313,18 @@ export function TagInput({ tags, onChange }: TagInputProps) {
 interface CollapsibleProps {
   header: React.ReactNode
   defaultOpen?: boolean
+  forceOpen?: boolean
   children: React.ReactNode
 }
 
-export function Collapsible({ header, defaultOpen = false, children }: CollapsibleProps) {
+export function Collapsible({ header, defaultOpen = false, forceOpen, children }: CollapsibleProps) {
   const [open, setOpen] = React.useState(defaultOpen)
+
+  // If forceOpen flips to true, open the card
+  React.useEffect(() => {
+    if (forceOpen) setOpen(true)
+  }, [forceOpen])
+
   return (
     <Card style={{ overflow: 'hidden' }}>
       <button

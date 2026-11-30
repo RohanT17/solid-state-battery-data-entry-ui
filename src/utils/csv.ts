@@ -1,5 +1,8 @@
 import Papa from 'papaparse'
 import type { Paper, Battery } from '@/types'
+import { applyMapping } from '@/utils/csvMapping'
+import { applyAllDefaults } from '@/utils/defaults'
+
 
 function flatten(paper: Paper, battery: Battery): Record<string, string> {
   const { anode, cathode, separator, assembly, measurement } = battery
@@ -17,9 +20,9 @@ function flatten(paper: Paper, battery: Battery): Record<string, string> {
     other_tests:          paper.otherTests,
 
     // ── Anode — Composition ───────────────────────────────────────────────────
-    anode_am_family:                          anode.family,
-    anode_am_type:                            anode.type,
-    anode_am_material:                        anode.material,
+    anode_am_family:                          anode.amFamily,
+    anode_am_type:                            anode.amType,
+    anode_am_material:                        anode.amMaterial,
     anode_am_composition_pct:                 anode.amCompositionPct,
     anode_coating:                            anode.coating,
     anode_electrolyte_family:                 anode.electrolyteFamily,
@@ -175,7 +178,8 @@ export function buildCsvRows(
     .map((b) => {
       const paper = paperMap.get(b.paperId)
       if (!paper) return null
-      return flatten(paper, b)
+      const { paper: dp, battery: db } = applyAllDefaults(paper, b)
+      return applyMapping(flatten(dp, db))
     })
     .filter(Boolean) as Record<string, string>[]
 }
